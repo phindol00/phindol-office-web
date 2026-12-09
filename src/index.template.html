@@ -6,9 +6,15 @@
 <title>PHINDOL OFFICE</title>
 <meta name="description" content="다섯 AI 봇이 서울 실제 시각에 맞춰 네 스테이지를 오가며 일하는 핀돌 오피스 · PHINDOL CREW">
 <meta name="theme-color" content="#f7f3ec">
+<meta name="color-scheme" content="light">
+<!-- iPhone 홈 화면 앱(PWA) -->
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="PHINDOL OFFICE">
-<link rel="icon" href="favicon.ico" sizes="32x32">
+<meta name="apple-mobile-web-app-title" content="핀돌오피스">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="application-name" content="PHINDOL OFFICE">
+<link rel="icon" href="favicon.ico" sizes="48x48">
 <link rel="icon" href="favicon.png" type="image/png" sizes="256x256">
 <link rel="apple-touch-icon" href="apple-touch-icon.png" sizes="180x180">
 <meta property="og:type" content="website">
@@ -22,11 +28,13 @@
 <meta name="twitter:title" content="PHINDOL OFFICE · 핀돌 봇 오피스">
 <meta name="twitter:description" content="다섯 AI 봇이 서울 실제 시각에 맞춰 일하는 핀돌 오피스 — PHINDOL CREW">
 <meta name="twitter:image" content="https://phindol00.github.io/phindol-office-web/og.png">
-<link rel="stylesheet" href="app.css?v=__V__">
+<!-- 한글 웹폰트: Pretendard Variable (OFL, 공식 dynamic subset — 화면에 쓰인 글자 조각만 내려받음) -->
+<link rel="stylesheet" href="assets/fonts/pretendard/pretendard.css">
+<link rel="stylesheet" href="__CSS__">
 </head>
 <body>
 <div id="root"></div>
 <noscript>PHINDOL OFFICE 는 JavaScript 가 필요해요.</noscript>
-<script src="app.js?v=__V__"></script>
+<script src="__JS__"></script>
 </body>
 </html>

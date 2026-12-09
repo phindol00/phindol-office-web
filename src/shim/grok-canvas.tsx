@@ -9,7 +9,7 @@ import React from "react";
 export const { useState, useEffect, useReducer, useRef } = React;
 export type ReactNode = React.ReactNode;
 
-const FONT = '-apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", "Noto Sans CJK KR", "Malgun Gothic", "Segoe UI", Roboto, sans-serif';
+const FONT = '"Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", "Noto Sans CJK KR", "Malgun Gothic", "Segoe UI", Roboto, sans-serif';
 const theme = {
   font: { family: FONT, mono: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace' },
   text: { primary: "#222", secondary: "#666", tertiary: "#999" },
