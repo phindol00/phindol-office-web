@@ -1,5 +1,6 @@
 import { Page, Section, Table, Rows, Button, useGrokTheme, useState, useEffect, useReducer, useRef } from "grok/canvas";
 import type { ReactNode } from "grok/canvas";
+import { routeOf, runSceneTransition } from "./SceneTransition";
 import I_DECO_jack from "./img/DECO_jack.webp";
 import I_DECO_pumpkins from "./img/DECO_pumpkins.webp";
 import I_DECO_bat from "./img/DECO_bat.webp";
@@ -1405,6 +1406,10 @@ const W_CSS = `
 @keyframes pbwFade {from{opacity:0}to{opacity:1}}
 @keyframes pbwGlow {0%,100%{opacity:.55}50%{opacity:1}}
 .pbw-in{animation:pbwIn .45s ease-out backwards}
+/* v46 SceneTransition: 전환 중엔 상자를 쌓임 맥락으로(원경/잔상 레이어) · 빈 공간 안내는 도착 후 부드럽게 */
+.pbw-tx{isolation:isolate}
+.pbw-empty{transition:opacity .35s ease}
+.pbw-tx .pbw-empty{opacity:0;transition:none}
 .pbw-tabs{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:2px 2px 6px}
 .pbw-tabs::-webkit-scrollbar{display:none}
 .pbw-tab{flex:1 0 auto;min-width:0;display:flex;align-items:center;gap:6px;padding:6px 10px;border-radius:12px;cursor:pointer;font:inherit;font-size:13px;font-weight:700;white-space:nowrap;transition:background .2s ease,box-shadow .2s ease,transform .15s ease}
@@ -1744,6 +1749,9 @@ function World(props: { setLog: (f: (l: WLog[]) => WLog[]) => void }) {
   const partyRef = useRef<{ rolled: string; parties: number; days: string[]; lastEv: string; nextEv: number; evSeq: number; logSeq: number; board: number }>({ rolled: "", parties: 0, days: [], lastEv: "", nextEv: Date.now() + 150000, evSeq: 1, logSeq: 1, board: 0 });
   const candRef = useRef<Record<string, string[]>>({});
   const worldRef = useRef<HTMLDivElement | null>(null);
+  const camRef = useRef<HTMLDivElement | null>(null);
+  const txRef = useRef<{ cancel: () => void } | null>(null);
+  const [txTo, setTxTo] = useState<StageId | null>(null);
   const furnRef = useRef<(HTMLDivElement | null)[]>([]);
   const bedEls = useRef<(HTMLImageElement | null)[]>([]);
   const mchEls = useRef<Record<string, HTMLImageElement | null>>({});
@@ -1941,6 +1949,7 @@ function World(props: { setLog: (f: (l: WLog[]) => WLog[]) => void }) {
     (window as unknown as { __pbwSim?: { ms: number; live: boolean; speed: number; paused: boolean } })["__pbwSim"] = S;
     (window as unknown as { __pbwPut?: (id: BotId, st: StageId, place: string) => void })["__pbwPut"] = (id: BotId, st: StageId, place: string): void => { const b = B[id]; b.gStage = st; b.gPlace = place; placeNow(b); };
     (window as unknown as { __pbwZoom?: Record<StageId, ZoomSt> })["__pbwZoom"] = zoomRef.current;
+    (window as unknown as { __pbwTx?: () => boolean })["__pbwTx"] = (): boolean => !!txRef.current;
 
     const think = (): void => {
       const t = seoulOf(S.ms);
@@ -2564,7 +2573,27 @@ function World(props: { setLog: (f: (l: WLog[]) => WLog[]) => void }) {
   const hour = parseInt(parts[3] ?? "12", 10);
   const tSim = seoulOf(simRef.current.ms);
   const tint = tintOf(view, tSim.h, tSim.mi);
-  const go = (s: StageId): void => setView(s);
+  // v46: 공간 전환 — SceneTransition 경로(지금은 오피스↔루프탑)만 카메라 이동, 나머지는 기존 즉시 전환
+  //  전환 중엔 모든 공간 이동 입력 무시(더블탭 방지) · 시뮬레이션/봇/줌 상태는 ref 그대로 유지
+  const go = (s: StageId): void => {
+    if (txRef.current) return;
+    const from = viewRef.current;
+    if (s === from) return;
+    const rt = routeOf(from, s);
+    const box = boxRef.current, cam = camRef.current;
+    if (!rt || !box || !cam || typeof cam.animate !== "function") { setTxTo(null); setView(s); return; }
+    const W = wRef.current;
+    txRef.current = runSceneTransition(rt, {
+      box, cam, world: worldRef.current,
+      bg: (k: StageId) => W_BG[k],
+      tint: (k: StageId) => { const tt = seoulOf(simRef.current.ms); return tintOf(k, tt.h, tt.mi); },
+      zoomTr: (k: StageId) => { const q = zoomRef.current[k]; return `translate(${(q.x * W).toFixed(2)}px, ${(q.y * W * 0.75).toFixed(2)}px) scale(${q.z.toFixed(4)})`; },
+      swap: () => { setTxTo(s); setView(s); },
+      reduced: reducedRef.current,
+      onDone: () => { txRef.current = null; },
+    });
+  };
+  useEffect(() => () => { if (txRef.current) txRef.current.cancel(); }, []);
   const setSpd = (n: number): void => {
     const S = simRef.current;
     if (n === 1) { S.live = true; S.speed = 1; S.ms = Date.now(); }
@@ -2580,7 +2609,7 @@ function World(props: { setLog: (f: (l: WLog[]) => WLog[]) => void }) {
   const showEv = evUi && evUi.stage === view;
   const live = speed === 1;
   const where = (id: BotId): StageId | null => { for (const s of STAGE_IDS) { if (occ[s].indexOf(id) >= 0) return s; } return null; };
-  const jump = (id: BotId): void => { const b = (botsRef.current as Record<BotId, BotRT>)[id]; const s = where(id) ?? b.stage ?? b.gStage; if (s) setView(s); };
+  const jump = (id: BotId): void => { const b = (botsRef.current as Record<BotId, BotRT>)[id]; const s = where(id) ?? b.stage ?? b.gStage; if (s) go(s); };
   const onStage = IDS.filter((id: BotId) => where(id) !== null && sleeping.indexOf(id) < 0).length;
   return (
     <div className="hud-col">
@@ -2634,8 +2663,9 @@ function World(props: { setLog: (f: (l: WLog[]) => WLog[]) => void }) {
 
       <div className="hud-scene">
         <div ref={boxRef} className="hud-box" style={{ position: "absolute", overflow: "hidden", touchAction: "none", userSelect: "none", WebkitUserSelect: "none" }}>
+          <div ref={camRef} className="pbw-cam" style={{ position: "absolute", inset: 0, transformOrigin: "50% 50%" }}>
           <div ref={worldRef} style={{ position: "absolute", left: 0, top: 0, width: "100%", height: "100%", transformOrigin: "0 0" }}>
-          <div key={view} className="pbw-in" style={{ position: "absolute", inset: 0 }}>
+          <div key={view} className={txTo === view ? "pbw-in0" : "pbw-in"} style={{ position: "absolute", inset: 0 }}>
             <img src={bg} alt={`${STAGE_NAME[view]} 배경`} draggable={false} style={{ position: "absolute", inset: 0, width: "100%", height: "100%", display: "block", zIndex: 1 }} />
             {/* 가림막: 같은 배경 그림을 가구 모양으로 잘라 위에 얹음 → 봇이 가구 뒤로 지나감 */}
             {occs.map((o: { y: number; p: number[] }, i: number) => {
@@ -2704,6 +2734,7 @@ function World(props: { setLog: (f: (l: WLog[]) => WLog[]) => void }) {
             </div>
           ))}
 
+          </div>
           {/* 시계 · 이동 중 */}
           <div style={{ position: "absolute", left: 8, top: 8, zIndex: 3300, display: "flex", flexWrap: "wrap", gap: 4, maxWidth: "70%", pointerEvents: "none" }}>
             <div style={{ padding: "2px 9px", borderRadius: 9, background: "rgba(255,253,249,.78)", border: "1px solid rgba(255,255,255,.8)", boxShadow: "0 2px 8px rgba(80,60,30,.12)", color: "#2a251f", fontSize: "clamp(10px, 1.1vw, 12.5px)", fontWeight: 700, lineHeight: 1.6, backdropFilter: "blur(6px)", fontVariantNumeric: "tabular-nums" }}>
@@ -2716,7 +2747,7 @@ function World(props: { setLog: (f: (l: WLog[]) => WLog[]) => void }) {
             ) : null}
           </div>
           {occ[view].length === 0 ? (
-            <div style={{ position: "absolute", left: "50%", top: "50%", transform: "translate(-50%,-50%)", zIndex: 3300, padding: "6px 14px", borderRadius: 12, background: "rgba(20,14,10,.62)", color: "#fff", fontSize: "clamp(11px, 1.3vw, 14px)", fontWeight: 700, textAlign: "center", pointerEvents: "none" }}>
+            <div className="pbw-empty" style={{ position: "absolute", left: "50%", top: "50%", transform: "translate(-50%,-50%)", zIndex: 3300, padding: "6px 14px", borderRadius: 12, background: "rgba(20,14,10,.62)", color: "#fff", fontSize: "clamp(11px, 1.3vw, 14px)", fontWeight: 700, textAlign: "center", pointerEvents: "none" }}>
               지금은 아무도 없어요{isNight ? " · 다들 충전 중 💤" : ""}<br /><span style={{ fontWeight: 500, fontSize: "0.88em", opacity: 0.85 }}>위 메뉴의 숫자 = 지금 그 스테이지에 있는 봇 수</span>
             </div>
           ) : null}
