@@ -631,7 +631,7 @@ const WA6_meme = I_WA6_meme;
 type StageId = "office" | "roof" | "sc" | "house";
 type Face = "f" | "b" | "l" | "r";
 type Pose = "idle" | "sit" | "drink" | "wine";
-type StageRaw = { walk: number[][]; block: number[][]; occ: { y: number; p: number[] }[]; seats: [string, number, number, string, number, number, number][]; spots: [string, number, number, string][]; entry: number[] };
+type StageRaw = { walk: number[][]; block: number[][]; occ: { y: number; p: number[] }[]; seats: [string, number, number, string, number, number, number][]; spots: [string, number, number, string][]; entry: number[]; walls?: number[][]; doors?: [string, number[]][]; out?: number[] };
 type Place = { id: string; x: number; y: number; face: Face; seat: boolean; ax: number; ay: number; z: number };
 type Blk = [string, string, string, StageId, string, string, Pose?];
 type WEvent = { id: string; name: string; stage: StageId; fx: string; roles: Partial<Record<BotId, [string, string]>>; party: boolean; endReal: number; endSim: number; key: number; t0: number };
@@ -683,6 +683,69 @@ H_BEDS.forEach((hb: HBed) => {
   STAGE_RAW.house.seats.push([hb.id, Math.round(hb.c[0]), Math.round(hb.c[1]), "f", Math.round(hb.ap[0]), Math.round(hb.ap[1]), hb.zBack - 1000 + 2]);
   STAGE_RAW.house.block.push(hb.foot.map((v: number) => Math.round(v)));
 });
+
+/* ───────── v49 · 실제 동선: 벽·난간(walls) · 출입문(doors) · 바깥 출입점(out) ─────────
+   walls = 지나갈 수 없는 선(폴리라인, 두께 10) · doors = 벽 사이 틈의 출입구(걷기 영역 추가 · 좁은 문은 몸 폭 검사 완화) · out = 장면 밖에서 문으로 들어오는 점
+   그림 기준 좌표(1152×864). ?nav=1 로 확인. 그림이 바뀌면 이 표만 고치면 됨. */
+STAGE_RAW.office.walk = [
+  [55,205,290,205,290,312,55,312],            // 01 CEO (책상 뒤 통로 포함)
+  [240,205,392,205,392,440,240,440],          // 01·02 사이 통로 + 화분 아트리움
+  [338,205,552,205,552,322,338,322],          // 02 TECH
+  [262,430,368,430,368,580,262,580],          // 03·04 사이 복도
+  [45,425,280,425,280,535,45,535],            // 03
+  [350,425,552,425,552,535,350,535],          // 04
+  [284,575,372,575,372,612,284,612],          // 복도 끝 현관(탕비실·라운지 갈림)
+  [40,595,342,595,342,790,40,790],            // 탕비실
+  [354,595,862,595,862,800,354,800],          // 라운지 + 회의실
+  [578,292,1000,292,1090,560,1090,592,578,592], // 쇼룸
+  [876,575,1065,575,1065,740,1110,740,1050,815,876,815] // 리셉션
+];
+STAGE_RAW.office.walls = [
+  [286,266,292,294,240,355,240,368],          // 01 오른쪽 난간(책상 옆 → 사선 계단 난간)
+  [34,368,243,368],                           // 01·03 사이 벽
+  [343,266,340,300,390,345,390,368],          // 02 왼쪽 난간
+  [390,368,557,368],                          // 02·04 사이 벽
+  [240,414,262,436],                          // 03 오른쪽 사선 난간
+  [280,454,280,578],                          // 복도 왼쪽 난간·기둥
+  [390,414,368,436],                          // 04 왼쪽 사선 난간
+  [349,454,349,578],                          // 복도 오른쪽 난간·기둥
+  [34,586,288,586],                           // 탕비실 윗벽
+  [372,586,870,586],                          // 라운지·회의실 윗벽
+  [348,612,348,832],                          // 탕비실 | 라운지 칸막이
+  [870,586,870,700],                          // 회의실 | 리셉션 벽 (위)
+  [870,748,870,832],                          // 회의실 | 리셉션 벽 (아래)
+  [565,40,565,586]                            // 02·04 | 쇼룸 벽
+];
+STAGE_RAW.office.doors = [
+  ["01 CEO", [270,210,298,210,298,258,270,258]],
+  ["02 TECH", [330,212,356,212,356,258,330,258]],
+  ["03", [228,376,256,376,256,408,228,408]],
+  ["04", [374,376,402,376,402,408,374,408]],
+  ["탕비실·라운지", [288,580,372,580,372,610,288,610]],
+  ["탕비실", [286,606,304,606,304,672,286,672]],
+  ["리셉션", [856,702,884,702,884,746,856,746]],
+  ["ENTRY", [945,796,1035,796,1035,830,945,830]]
+];
+{
+  const ob = STAGE_RAW.office.block;
+  const ix = (a: number[]): number => ob.findIndex((q: number[]) => q.join() === a.join());
+  ob[ix([425,200,546,200,546,272,425,272])] = [430,200,546,200,546,266,430,266];   // TECH 책상
+  ob[ix([368,280,438,280,438,310,368,310])] = [368,284,430,284,430,312,368,312];   // TECH 앞 수납장
+  ob[ix([155,200,278,200,278,290,155,290])] = [160,238,280,238,280,300,160,300];   // CEO 책상 (뒤쪽 통로는 비움)
+  ob[ix([272,365,362,365,362,448,272,448])] = [278,364,354,364,362,404,346,432,286,432,270,404]; // 아트리움 화분(육각)
+}
+STAGE_RAW.office.entry = [990,800];
+STAGE_RAW.office.out = [990,884];
+STAGE_RAW.roof.doors = [["계단", [512,826,608,826,608,862,512,862]]];
+STAGE_RAW.roof.out = [560,912];
+STAGE_RAW.sc.doors = [["도로", [716,800,804,800,804,862,716,862]]];
+STAGE_RAW.sc.out = [760,912];
+STAGE_RAW.house.doors = [
+  ["현관", [584,548,632,548,632,600,584,600]],
+  ["침실", [700,476,740,452,806,526,770,560]]
+];
+STAGE_RAW.house.entry = [606,556];
+STAGE_RAW.house.out = [624,694];
 
 // 아틀라스 4×4 칸별 [목, 허리] 높이 (칸 = 행*4+열)
 const W_NW: Record<BotId, number[][]> = {
@@ -1211,9 +1274,7 @@ const W_EVENTS: { id: string; name: string; stage: StageId; fx: string; roles: P
 const BED_OF: Record<BotId, string> = { grok: "h_bed1", tech: "h_bed2", nyam: "h_bed3", xer: "h_bed4", meme: "h_bed5" };
 const BED_ROT: Record<string, number> = { h_bed1: 0, h_bed2: 0, h_bed3: 0, h_bed4: 0, h_bed5: 0 };
 // 침실 출입점·영역 (침대 배치표와 함께 고침)
-const BR_ENT = [760,542];
-const BR_ROOM = [690,578,870,448,1058,532,885,676];
-function inBR(x: number, y: number): boolean { return inPoly(x, y, BR_ROOM); }
+// v49: 침실은 순간이동 대신 침실 문(STAGE_RAW.house.doors)으로 걸어서 드나듦
 const PARTY_PLACES: Record<BotId, string> = { grok: "h_mid", tech: "h_tv", nyam: "h_island", meme: "h_fire", xer: "h_aqua" };
 
 /* ───────── 걷기 격자 (8px 칸) · A* 길찾기 · 시야 직선화 ───────── */
@@ -1230,6 +1291,26 @@ function inPoly(x: number, y: number, p: number[]): boolean {
   return c;
 }
 const GRIDS: Partial<Record<StageId, Uint8Array>> = {};
+const WALL_T = 10;
+function segDist(x: number, y: number, ax: number, ay: number, bx: number, by: number): number {
+  const vx = bx - ax, vy = by - ay;
+  const L = vx * vx + vy * vy;
+  const t = L > 0 ? Math.max(0, Math.min(1, ((x - ax) * vx + (y - ay) * vy) / L)) : 0;
+  return Math.hypot(x - ax - vx * t, y - ay - vy * t);
+}
+function nearWall(walls: number[][] | undefined, x: number, y: number, rad: number): boolean {
+  if (!walls) return false;
+  for (const w of walls) for (let i = 0; i + 3 < w.length; i += 2) if (segDist(x, y, w[i], w[i + 1], w[i + 2], w[i + 3]) < rad) return true;
+  return false;
+}
+// 선분 a→b 가 벽을 가로지르는지 (앉기 미끄러짐 검사용)
+function crossesWall(s: StageId, a: Pt, b: Pt): boolean {
+  const w = STAGE_RAW[s].walls;
+  if (!w) return false;
+  const n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 2));
+  for (let i = 0; i <= n; i++) { const t = i / n; if (nearWall(w, a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, 3)) return true; }
+  return false;
+}
 function gridOf(s: StageId): Uint8Array {
   const have = GRIDS[s];
   if (have) return have;
@@ -1240,8 +1321,9 @@ function gridOf(s: StageId): Uint8Array {
     for (let cx = 0; cx < GW; cx++) {
       const x = cx * GC + GC / 2;
       const y = cy * GC + GC / 2;
-      if (!r.walk.some((p: number[]) => inPoly(x, y, p))) continue;
-      const hit = offs.some((o: number[]) => r.block.some((p: number[]) => inPoly(x + o[0], y + o[1], p)));
+      const inDoor = (r.doors ?? []).some((d: [string, number[]]) => inPoly(x, y, d[1]));
+      if (!inDoor && !r.walk.some((p: number[]) => inPoly(x, y, p))) continue;
+      const hit = (inDoor ? [[0, 0]] : offs).some((o: number[]) => r.block.some((p: number[]) => inPoly(x + o[0], y + o[1], p)) || false) || nearWall(r.walls, x, y, WALL_T / 2 + 2);
       if (!hit) g[cy * GW + cx] = 1;
     }
   }
@@ -1275,12 +1357,14 @@ function nearestCell(g: Uint8Array, x: number, y: number): number {
   return cy0 * GW + cx0;
 }
 function cellPt(c: number): Pt { return { x: (c % GW) * GC + GC / 2, y: Math.floor(c / GW) * GC + GC / 2 }; }
-function losFree(g: Uint8Array, a: Pt, b: Pt): boolean {
+function losFree(g: Uint8Array, a: Pt, b: Pt, walls?: number[][]): boolean {
   const d = Math.hypot(b.x - a.x, b.y - a.y);
-  const n = Math.max(1, Math.ceil(d / 3));
+  const n = Math.max(1, Math.ceil(d / 1.5));
   for (let i = 0; i <= n; i++) {
     const t = i / n;
-    if (!freeAt(g, a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t)) return false;
+    const x = a.x + (b.x - a.x) * t, y = a.y + (b.y - a.y) * t;
+    if (!freeAt(g, x, y)) return false;
+    if (walls && nearWall(walls, x, y, 5)) return false;   // v49: 벽 끝 모서리 스치기 금지
   }
   return true;
 }
@@ -1349,8 +1433,19 @@ function findPath(s: StageId, a: Pt, b: Pt): Pt[] {
   const g = gridOf(s);
   const sc = nearestCell(g, a.x, a.y);
   const tc = nearestCell(g, b.x, b.y);
-  const cells = astar(g, sc, tc);
-  if (cells.length === 0) return [{ x: b.x, y: b.y }];
+  const W = STAGE_RAW[s].walls;
+  let cells = astar(g, sc, tc);
+  let reach = true;
+  if (cells.length === 0) {
+    // v49: 닿을 수 없는 곳 → 같은 구역에서 목표에 가장 가까운 칸까지만 (벽을 뚫는 직선 금지)
+    const lab = navComps(s);
+    const L = lab[sc];
+    let best = sc, bd = 1e18;
+    for (let c = 0; c < GW * GH; c++) { if (lab[c] !== L) continue; const q = cellPt(c); const d = (q.x - b.x) ** 2 + (q.y - b.y) ** 2; if (d < bd) { bd = d; best = c; } }
+    cells = astar(g, sc, best);
+    reach = false;
+    if (cells.length === 0) return [];
+  }
   const pts = cells.map(cellPt);
   pts[0] = freeAt(g, a.x, a.y) ? { x: a.x, y: a.y } : pts[0];
   const out: Pt[] = [];
@@ -1359,14 +1454,122 @@ function findPath(s: StageId, a: Pt, b: Pt): Pt[] {
   if (cur.x !== a.x || cur.y !== a.y) out.push(cur);
   while (i < pts.length - 1) {
     let j = pts.length - 1;
-    while (j > i + 1 && !losFree(g, cur, pts[j])) j--;
+    while (j > i + 1 && !losFree(g, cur, pts[j], W)) j--;
     out.push(pts[j]);
     cur = pts[j];
     i = j;
   }
   const last = out.length > 0 ? out[out.length - 1] : cur;
-  if (Math.hypot(last.x - b.x, last.y - b.y) > 0.5) out.push({ x: b.x, y: b.y });
+  // 마지막 한 걸음: 시야가 트였거나(가구 앞 18px 이내) 같은 칸일 때만 정확한 목표점까지
+  const dl = Math.hypot(last.x - b.x, last.y - b.y);
+  if (reach && dl > 0.5 && (losFree(g, last, b, W) || (dl < 18 && !crossesWall(s, last, b)))) out.push({ x: b.x, y: b.y });
   return out;
+}
+
+/* ───────── v49 길찾기 디버그 (?nav=1) ───────── */
+const NAV_DBG = typeof location !== "undefined" && /[?&]nav=1\b/.test(location.search);
+const COMPS: Partial<Record<StageId, Int32Array>> = {};
+function navComps(s: StageId): Int32Array {
+  const have = COMPS[s];
+  if (have) return have;
+  const g = gridOf(s);
+  const lab = new Int32Array(GW * GH).fill(-1);
+  let n = 0;
+  for (let c0 = 0; c0 < GW * GH; c0++) {
+    if (g[c0] !== 1 || lab[c0] >= 0) continue;
+    const q = [c0]; lab[c0] = n;
+    while (q.length) {
+      const c = q.pop() as number; const cx = c % GW; const cy = Math.floor(c / GW);
+      for (const d of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const nx = cx + d[0], ny = cy + d[1];
+        if (nx < 0 || ny < 0 || nx >= GW || ny >= GH) continue;
+        const m = ny * GW + nx;
+        if (g[m] === 1 && lab[m] < 0) { lab[m] = n; q.push(m); }
+      }
+    }
+    n++;
+  }
+  COMPS[s] = lab;
+  return lab;
+}
+/* v49: 자리 검사 · 앉는 자리 접근점(anchor)이 막혔거나/다른 구역이거나/앉는 미끄러짐이 벽을 넘으면
+   입구와 같은 구역의 가장 알맞은 칸으로 옮김 (그림·자세는 그대로, 접근점만) */
+const NAV_FIXED: string[] = [];
+let navFixed = false;
+function navFix(): void {
+  if (navFixed) return;
+  navFixed = true;
+  STAGE_IDS.forEach((s: StageId) => {
+    const g = gridOf(s), lab = navComps(s), e = STAGE_RAW[s].entry;
+    const main = lab[nearestCell(g, e[0], e[1])];
+    Object.values(PLACES[s]).forEach((p: Place) => {
+      const okA = freeAt(g, p.ax, p.ay) && lab[nearestCell(g, p.ax, p.ay)] === main;
+      const okS = !p.seat || !crossesWall(s, { x: p.ax, y: p.ay }, { x: p.x, y: p.y });
+      const dSit = p.seat ? Math.hypot(p.x - p.ax, p.y - p.ay) : 0;
+      const longSit = dSit > 80;   // 앉으며 미끄러지는 거리가 너무 길면 더 가까운 앞쪽 칸으로
+      if (okA && okS && !longSit) return;
+      let best = -1, bs = 1e18;
+      for (let c = 0; c < GW * GH; c++) {
+        if (g[c] !== 1 || lab[c] !== main) continue;
+        const q = cellPt(c);
+        const ds = Math.hypot(q.x - p.x, q.y - p.y);
+        if (ds > 160) continue;
+        if (p.seat && crossesWall(s, q, { x: p.x, y: p.y })) continue;
+        if (okA && okS && (q.y < p.y - 4 || ds > dSit * 0.7)) continue;   // 긴 미끄러짐 보정: 앞쪽(화면 아래)·30% 이상 가까울 때만
+        const sc = ds + 0.35 * Math.hypot(q.x - p.ax, q.y - p.ay);
+        if (sc < bs) { bs = sc; best = c; }
+      }
+      if (best < 0) return;
+      const q = cellPt(best);
+      NAV_FIXED.push(`${s}:${p.id} (${p.ax},${p.ay})→(${q.x},${q.y})`);
+      p.ax = q.x; p.ay = q.y;
+      if (!p.seat) { p.x = q.x; p.y = q.y; p.z = q.y; }
+    });
+  });
+}
+function drawNav(cv: HTMLCanvasElement, s: StageId, bots: BotRT[]): void {
+  const ctx = cv.getContext("2d");
+  if (!ctx) return;
+  ctx.clearRect(0, 0, 1152, 864);
+  const g = gridOf(s), lab = navComps(s), r = STAGE_RAW[s];
+  const e = r.entry;
+  const main = lab[nearestCell(g, e[0], e[1])];
+  for (let c = 0; c < GW * GH; c++) {
+    if (g[c] !== 1) continue;
+    ctx.fillStyle = lab[c] === main ? "rgba(40,200,120,.30)" : "rgba(255,120,0,.55)";
+    ctx.fillRect((c % GW) * GC + 0.5, Math.floor(c / GW) * GC + 0.5, GC - 1, GC - 1);
+  }
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = "rgba(0,140,70,.9)";
+  r.walk.forEach((p: number[]) => { ctx.beginPath(); for (let i = 0; i < p.length; i += 2) ctx[i ? "lineTo" : "moveTo"](p[i], p[i + 1]); ctx.closePath(); ctx.stroke(); });
+  ctx.fillStyle = "rgba(230,30,40,.22)"; ctx.strokeStyle = "rgba(200,20,30,.85)";
+  r.block.forEach((p: number[]) => { ctx.beginPath(); for (let i = 0; i < p.length; i += 2) ctx[i ? "lineTo" : "moveTo"](p[i], p[i + 1]); ctx.closePath(); ctx.fill(); ctx.stroke(); });
+  const door = (x: number, y: number, t: string, c: string): void => { ctx.fillStyle = c; ctx.beginPath(); ctx.arc(x, y, 11, 0, 7); ctx.fill(); ctx.fillStyle = "#fff"; ctx.font = "bold 13px sans-serif"; ctx.fillText(t, x + 14, y + 5); };
+  ctx.lineCap = "round"; ctx.lineJoin = "round";
+  (r.walls ?? []).forEach((w: number[]) => { ctx.strokeStyle = "rgba(20,20,30,.9)"; ctx.lineWidth = WALL_T + 2; ctx.beginPath(); for (let i = 0; i < w.length; i += 2) ctx[i ? "lineTo" : "moveTo"](w[i], w[i + 1]); ctx.stroke(); ctx.strokeStyle = "rgba(255,80,40,.95)"; ctx.lineWidth = WALL_T - 4; ctx.stroke(); });
+  ctx.lineWidth = 2;
+  (r.doors ?? []).forEach((d: [string, number[]]) => {
+    const p = d[1]; let cx = 0, cy = 0;
+    ctx.fillStyle = "rgba(40,110,255,.35)"; ctx.strokeStyle = "rgba(30,90,255,1)";
+    ctx.beginPath(); for (let i = 0; i < p.length; i += 2) { ctx[i ? "lineTo" : "moveTo"](p[i], p[i + 1]); cx += p[i]; cy += p[i + 1]; } ctx.closePath(); ctx.fill(); ctx.stroke();
+    cx /= p.length / 2; cy /= p.length / 2;
+    ctx.font = "bold 12px sans-serif"; ctx.lineWidth = 3; ctx.strokeStyle = "rgba(255,255,255,.95)"; ctx.strokeText("🚪" + d[0], cx + 6, cy - 6); ctx.fillStyle = "rgba(20,60,200,1)"; ctx.fillText("🚪" + d[0], cx + 6, cy - 6); ctx.lineWidth = 2;
+  });
+  door(e[0], e[1], "ENTRY", "rgba(30,90,255,.95)");
+  if (r.out) { ctx.strokeStyle = "rgba(30,90,255,.95)"; ctx.lineWidth = 3; ctx.setLineDash([6, 5]); ctx.beginPath(); ctx.moveTo(r.out[0], Math.min(860, r.out[1])); ctx.lineTo(e[0], e[1]); ctx.stroke(); ctx.setLineDash([]); }
+  ctx.font = "10px sans-serif";
+  Object.values(PLACES[s]).forEach((p: Place) => {
+    const ok = freeAt(g, p.ax, p.ay) && lab[nearestCell(g, p.ax, p.ay)] === main;
+    ctx.fillStyle = ok ? "rgba(255,210,0,.95)" : "rgba(255,0,200,1)";
+    ctx.beginPath(); ctx.arc(p.ax, p.ay, 4.5, 0, 7); ctx.fill();
+    if (p.seat) { ctx.strokeStyle = "rgba(255,210,0,.9)"; ctx.beginPath(); ctx.arc(p.x, p.y, 6, 0, 7); ctx.stroke(); ctx.beginPath(); ctx.moveTo(p.ax, p.ay); ctx.lineTo(p.x, p.y); ctx.stroke(); }
+    ctx.fillStyle = "rgba(20,20,20,.85)"; ctx.fillText(p.id, p.ax + 6, p.ay - 4);
+  });
+  ctx.lineWidth = 3; ctx.strokeStyle = "rgba(255,0,180,.95)";
+  bots.forEach((b: BotRT) => {
+    if (b.stage !== s || b.path.length === 0) return;
+    ctx.beginPath(); ctx.moveTo(b.x, b.y); b.path.forEach((q: Pt) => ctx.lineTo(q.x, q.y)); ctx.stroke();
+  });
 }
 
 /* ───────── 서울 시각 ───────── */
@@ -1752,7 +1955,8 @@ function World(props: { setLog: (f: (l: WLog[]) => WLog[]) => void }) {
   const camRef = useRef<HTMLDivElement | null>(null);
   const txRef = useRef<{ cancel: () => void } | null>(null);
   const [txTo, setTxTo] = useState<StageId | null>(null);
-  const [pendTo, setPendTo] = useState<StageId | null>(null); // v48: 탭 표시는 누르는 즉시 목적지로 (물방울 이동)
+  const [pendTo, setPendTo] = useState<StageId | null>(null);
+  const navCv = useRef<HTMLCanvasElement | null>(null); // v48: 탭 표시는 누르는 즉시 목적지로 (물방울 이동)
   const furnRef = useRef<(HTMLDivElement | null)[]>([]);
   const bedEls = useRef<(HTMLImageElement | null)[]>([]);
   const mchEls = useRef<Record<string, HTMLImageElement | null>>({});
@@ -1809,6 +2013,7 @@ function World(props: { setLog: (f: (l: WLog[]) => WLog[]) => void }) {
     const B = botsRef.current as Record<BotId, BotRT>;
     const S = simRef.current;
     const P = partyRef.current;
+    navFix();
     let raf = 0;
     let last = performance.now();
     let lastThink = 0;
@@ -1832,16 +2037,20 @@ function World(props: { setLog: (f: (l: WLog[]) => WLog[]) => void }) {
     const plan = (b: BotRT): void => {
       const st = b.stage;
       if (!st) return;
-      const tp = b.gStage === st ? PLACES[st][b.gPlace] : undefined;
-      const inB = st === "house" && inBR(b.x, b.y);
-      if (b.gStage !== st || (st === "house" && inB !== (!!tp && inBR(tp.ax, tp.ay)))) {
-        const e = inB ? BR_ENT : STAGE_RAW[st].entry;
-        b.path = findPath(st, b, { x: e[0], y: e[1] });
+      // v49: 장면 출입은 문(entry)으로만 · 밖(out)에서 들어오면 문까지 걸어 들어옴 · 침실도 침실 문으로 걸어서
+      const R = STAGE_RAW[st];
+      const o = R.out;
+      const fromOut = !!o && Math.hypot(b.x - o[0], b.y - o[1]) < 3;
+      const ent = { x: R.entry[0], y: R.entry[1] };
+      const route = (to: Pt): Pt[] => (fromOut ? [ent, ...findPath(st, ent, to)] : findPath(st, b, to));
+      if (b.gStage !== st) {
+        b.path = route(ent);
+        if (o) b.path.push({ x: o[0], y: o[1] });
         b.mode = "exit";
       } else {
         const p = PLACES[st][b.gPlace];
         if (!p) { b.mode = "idle"; return; }
-        b.path = findPath(st, b, { x: p.ax, y: p.ay });
+        b.path = route({ x: p.ax, y: p.ay });
         b.mode = "walk";
       }
       b.pose = "idle";
@@ -2044,8 +2253,8 @@ function World(props: { setLog: (f: (l: WLog[]) => WLog[]) => void }) {
           if (now >= b.travelUntil) {
             if (b.gStage) {
               b.stage = b.gStage;
-              const tq = PLACES[b.gStage][b.gPlace];
-              const e = b.gStage === "house" && tq && inBR(tq.ax, tq.ay) ? BR_ENT : STAGE_RAW[b.gStage].entry;
+              const R = STAGE_RAW[b.gStage];
+              const e = R.out ?? R.entry;
               b.x = e[0]; b.y = e[1]; b.lastMove = tNow; b.face = "b";
               plan(b);
             } else b.mode = "off";
@@ -2226,6 +2435,8 @@ function World(props: { setLog: (f: (l: WLog[]) => WLog[]) => void }) {
           const q = b.path[b.path.length - 1];
           alpha = Math.max(0, Math.min(1, (Math.hypot(q.x - b.x, q.y - b.y) - 4) / 36));
         }
+        const RO = b.stage ? STAGE_RAW[b.stage].out : undefined;
+        if (RO && b.mode === "walk") { const d = Math.hypot(b.x - RO[0], b.y - RO[1]); if (d < 40) alpha = Math.min(alpha, Math.max(0, (d - 4) / 36)); }
         e.root.style.opacity = String(alpha);
         e.tag.style.opacity = String(alpha);
         const bx = e.box.style;
@@ -2596,6 +2807,14 @@ function World(props: { setLog: (f: (l: WLog[]) => WLog[]) => void }) {
     });
   };
   useEffect(() => () => { if (txRef.current) txRef.current.cancel(); }, []);
+  useEffect(() => {
+    (window as unknown as { __pbwNav?: unknown })["__pbwNav"] = { gridOf, navComps, findPath, STAGE_RAW, PLACES, GW, GH, GC, NAV_FIXED, crossesWall };
+    if (!NAV_DBG) return;
+    let id = 0;
+    const f = (): void => { const cv = navCv.current; if (cv) drawNav(cv, viewRef.current, IDS.map((k: BotId) => (botsRef.current as Record<BotId, BotRT>)[k])); id = requestAnimationFrame(f); };
+    id = requestAnimationFrame(f);
+    return () => cancelAnimationFrame(id);
+  }, []);
   const setSpd = (n: number): void => {
     const S = simRef.current;
     if (n === 1) { S.live = true; S.speed = 1; S.ms = Date.now(); }
@@ -2704,6 +2923,7 @@ function World(props: { setLog: (f: (l: WLog[]) => WLog[]) => void }) {
                   style={{ position: "absolute", left: `${790 / 11.52}%`, top: `${606 / 8.64}%`, transform: "translate(-50%,-50%)", zIndex: 3200, width: "clamp(22px, 2.6vw, 30px)", height: "clamp(22px, 2.6vw, 30px)", padding: 0, borderRadius: 999, border: "1px solid rgba(17,17,20,.14)", background: "rgba(255,255,255,.88)", fontSize: "clamp(11px, 1.2vw, 15px)", lineHeight: 1, display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", boxShadow: "0 2px 6px rgba(0,0,0,.22)" }}>📋</button>
               </>
             ) : null}
+            {NAV_DBG ? <canvas ref={navCv} width={1152} height={864} style={{ position: "absolute", inset: 0, width: "100%", height: "100%", zIndex: 5000, pointerEvents: "none" }} /> : null}
             <div style={{ position: "absolute", inset: 0, zIndex: 2990, pointerEvents: "none", background: tint.c, opacity: tint.o, transition: "opacity 1.5s ease, background 1.5s ease" }} />
             {showEv && evUi ? (evUi.party ? <HouseParty paused={paused} reduced={reduced} /> : <EventFx fx={evUi.fx} stage={evUi.stage} />) : null}
           </div>
