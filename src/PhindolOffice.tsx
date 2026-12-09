@@ -1752,6 +1752,7 @@ function World(props: { setLog: (f: (l: WLog[]) => WLog[]) => void }) {
   const camRef = useRef<HTMLDivElement | null>(null);
   const txRef = useRef<{ cancel: () => void } | null>(null);
   const [txTo, setTxTo] = useState<StageId | null>(null);
+  const [pendTo, setPendTo] = useState<StageId | null>(null); // v48: 탭 표시는 누르는 즉시 목적지로 (물방울 이동)
   const furnRef = useRef<(HTMLDivElement | null)[]>([]);
   const bedEls = useRef<(HTMLImageElement | null)[]>([]);
   const mchEls = useRef<Record<string, HTMLImageElement | null>>({});
@@ -2583,6 +2584,7 @@ function World(props: { setLog: (f: (l: WLog[]) => WLog[]) => void }) {
     const box = boxRef.current, cam = camRef.current;
     if (!rt || !box || !cam || typeof cam.animate !== "function") { setTxTo(null); setView(s); return; }
     const W = wRef.current;
+    setPendTo(s);
     txRef.current = runSceneTransition(rt, {
       box, cam, world: worldRef.current,
       bg: (k: StageId) => W_BG[k],
@@ -2590,7 +2592,7 @@ function World(props: { setLog: (f: (l: WLog[]) => WLog[]) => void }) {
       zoomTr: (k: StageId) => { const q = zoomRef.current[k]; return `translate(${(q.x * W).toFixed(2)}px, ${(q.y * W * 0.75).toFixed(2)}px) scale(${q.z.toFixed(4)})`; },
       swap: () => { setTxTo(s); setView(s); },
       reduced: reducedRef.current,
-      onDone: () => { txRef.current = null; },
+      onDone: () => { txRef.current = null; setPendTo(null); },
     });
   };
   useEffect(() => () => { if (txRef.current) txRef.current.cancel(); }, []);
@@ -2638,7 +2640,7 @@ function World(props: { setLog: (f: (l: WLog[]) => WLog[]) => void }) {
       <div className="hud-sub2">
       <div ref={tabsRef} className="hud-tabs" role="tablist" aria-label="스테이지">
         {STAGE_IDS.map((s: StageId) => {
-          const on = s === view;
+          const on = s === (pendTo ?? view);
           const who = occ[s];
           const hot = !!evUi && evUi.stage === s;
           return (
@@ -2752,10 +2754,10 @@ function World(props: { setLog: (f: (l: WLog[]) => WLog[]) => void }) {
             </div>
           ) : null}
           {evUi ? (
-            <div key={`ban-${evUi.key}`} style={{ position: "absolute", left: "50%", top: 8, transform: "translateX(-50%)", zIndex: 3400, display: "flex", justifyContent: "center", maxWidth: "92%", pointerEvents: showEv ? "none" : "auto" }}>
-              <div className="pbo-pop" style={{ background: "linear-gradient(180deg,#fff7df,#ffe7a8)", border: "2px solid #c98a1a", borderRadius: 10, padding: "3px 12px", fontSize: "clamp(10.5px, 1.2vw, 14px)", fontWeight: 800, color: "#5a3a00", textAlign: "center", boxShadow: "0 3px 0 #a8701a, 0 6px 12px rgba(0,0,0,.25)", display: "flex", alignItems: "center", gap: 8, marginTop: occ[view].length === 0 ? 0 : 26 }}>
+            <div key={`ban-${evUi.key}`} className="lg-banw" style={{ position: "absolute", left: "50%", top: 8, transform: "translateX(-50%)", zIndex: 3400, display: "flex", justifyContent: "center", maxWidth: "92%", pointerEvents: showEv ? "none" : "auto" }}>
+              <div className="pbo-pop lg-ban" style={{ marginTop: occ[view].length === 0 ? 0 : 26 }}>
                 <span>{evUi.party ? "🍷 저녁 파티" : "🔔 이벤트"} · {evUi.name}</span>
-                {!showEv ? <button type="button" onClick={() => go(evUi.stage)} style={{ font: "inherit", fontSize: "0.9em", padding: "1px 8px", borderRadius: 999, border: "1px solid #c98a1a", background: "#fff", color: "#5a3a00", cursor: "pointer" }}>{STAGE_NAME[evUi.stage]} 보러가기 →</button> : null}
+                {!showEv ? <button type="button" className="lg-ban-go" onClick={() => go(evUi.stage)}>{STAGE_NAME[evUi.stage]} 보러가기 →</button> : null}
               </div>
             </div>
           ) : null}
