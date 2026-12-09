@@ -2573,7 +2573,7 @@ function World(props: { setLog: (f: (l: WLog[]) => WLog[]) => void }) {
   const hour = parseInt(parts[3] ?? "12", 10);
   const tSim = seoulOf(simRef.current.ms);
   const tint = tintOf(view, tSim.h, tSim.mi);
-  // v46: 공간 전환 — SceneTransition 경로(지금은 오피스↔루프탑)만 카메라 이동, 나머지는 기존 즉시 전환
+  // v47: 모든 공간 전환 — SceneTransition(탭 순서 기준 좌/우 카메라 패닝, 1초). 탭·이벤트 배너·봇 점프 전부 이 함수를 거침
   //  전환 중엔 모든 공간 이동 입력 무시(더블탭 방지) · 시뮬레이션/봇/줌 상태는 ref 그대로 유지
   const go = (s: StageId): void => {
     if (txRef.current) return;
