@@ -1,7 +1,10 @@
 import { Page, Section, Table, Rows, Button, useGrokTheme, useState, useEffect, useReducer, useRef } from "grok/canvas";
 import type { ReactNode } from "grok/canvas";
 import { routeOf, runSceneTransition } from "./SceneTransition";
+import { OFFICE_WALLS, OFFICE_DOORS, OFFICE_OBJECTS, OFFICE_ZONES } from "./officeObjects";
+import * as navCore from "./navCore";
 import I_DECO_jack from "./img/DECO_jack.webp";
+import { I_CEO_EMPTY, I_CEO_DESK, I_CEO_SOFA } from "./ceoAssets";
 import I_DECO_pumpkins from "./img/DECO_pumpkins.webp";
 import I_DECO_bat from "./img/DECO_bat.webp";
 import I_DECO_witchhat from "./img/DECO_witchhat.webp";
@@ -631,7 +634,7 @@ const WA6_meme = I_WA6_meme;
 type StageId = "office" | "roof" | "sc" | "house";
 type Face = "f" | "b" | "l" | "r";
 type Pose = "idle" | "sit" | "drink" | "wine";
-type StageRaw = { walk: number[][]; block: number[][]; occ: { y: number; p: number[] }[]; seats: [string, number, number, string, number, number, number][]; spots: [string, number, number, string][]; entry: number[]; walls?: number[][]; doors?: [string, number[]][]; out?: number[] };
+type StageRaw = { walk: number[][]; block: number[][]; zones?: { id: string; polygon: number[] }[]; occ: { y: number; p: number[] }[]; seats: [string, number, number, string, number, number, number][]; spots: [string, number, number, string][]; entry: number[]; walls?: number[][]; doors?: [string, number[]][]; out?: number[] };
 type Place = { id: string; x: number; y: number; face: Face; seat: boolean; ax: number; ay: number; z: number };
 type Blk = [string, string, string, StageId, string, string, Pose?];
 type WEvent = { id: string; name: string; stage: StageId; fx: string; roles: Partial<Record<BotId, [string, string]>>; party: boolean; endReal: number; endSim: number; key: number; t0: number };
@@ -700,39 +703,16 @@ STAGE_RAW.office.walk = [
   [578,292,1000,292,1090,560,1090,592,578,592], // 쇼룸
   [876,575,1065,575,1065,740,1110,740,1050,815,876,815] // 리셉션
 ];
-STAGE_RAW.office.walls = [
-  [286,266,292,294,240,355,240,368],          // 01 오른쪽 난간(책상 옆 → 사선 계단 난간)
-  [34,368,243,368],                           // 01·03 사이 벽
-  [343,266,340,300,390,345,390,368],          // 02 왼쪽 난간
-  [390,368,557,368],                          // 02·04 사이 벽
-  [240,414,262,436],                          // 03 오른쪽 사선 난간
-  [280,454,280,578],                          // 복도 왼쪽 난간·기둥
-  [390,414,368,436],                          // 04 왼쪽 사선 난간
-  [349,454,349,578],                          // 복도 오른쪽 난간·기둥
-  [34,586,288,586],                           // 탕비실 윗벽
-  [372,586,870,586],                          // 라운지·회의실 윗벽
-  [348,612,348,832],                          // 탕비실 | 라운지 칸막이
-  [870,586,870,700],                          // 회의실 | 리셉션 벽 (위)
-  [870,748,870,832],                          // 회의실 | 리셉션 벽 (아래)
-  [565,40,565,586]                            // 02·04 | 쇼룸 벽
-];
-STAGE_RAW.office.doors = [
-  ["01 CEO", [270,210,298,210,298,258,270,258]],
-  ["02 TECH", [330,212,356,212,356,258,330,258]],
-  ["03", [228,376,256,376,256,408,228,408]],
-  ["04", [374,376,402,376,402,408,374,408]],
-  ["탕비실·라운지", [288,580,372,580,372,610,288,610]],
-  ["탕비실", [286,606,304,606,304,672,286,672]],
-  ["리셉션", [856,702,884,702,884,746,856,746]],
-  ["ENTRY", [945,796,1035,796,1035,830,945,830]]
-];
+STAGE_RAW.office.walls = OFFICE_WALLS.map((w) => w.polyline); // 벽 데이터 단일 출처: officeObjects.ts
+STAGE_RAW.office.doors = OFFICE_DOORS.map((d): [string, number[]] => [d.name, d.polygon]); // 문 데이터 단일 출처: officeObjects.ts
+STAGE_RAW.office.zones = OFFICE_ZONES; // 구역 경계는 문으로만 넘는다 (navCore)
 {
   const ob = STAGE_RAW.office.block;
   const ix = (a: number[]): number => ob.findIndex((q: number[]) => q.join() === a.join());
   ob[ix([425,200,546,200,546,272,425,272])] = [430,200,546,200,546,266,430,266];   // TECH 책상
   ob[ix([368,280,438,280,438,310,368,310])] = [368,284,430,284,430,312,368,312];   // TECH 앞 수납장
   ob[ix([155,200,278,200,278,290,155,290])] = [160,238,280,238,280,300,160,300];   // CEO 책상 (뒤쪽 통로는 비움)
-  ob[ix([272,365,362,365,362,448,272,448])] = [278,364,354,364,362,404,346,432,286,432,270,404]; // 아트리움 화분(육각)
+  ob[ix([272,365,362,365,362,448,272,448])] = [286,364,346,364,354,404,340,432,292,432,278,404]; // 아트리움 화분(육각, 바닥 footprint — 양옆 복도 통로 확보)
 }
 STAGE_RAW.office.entry = [990,800];
 STAGE_RAW.office.out = [990,884];
@@ -1277,218 +1257,43 @@ const BED_ROT: Record<string, number> = { h_bed1: 0, h_bed2: 0, h_bed3: 0, h_bed
 // v49: 침실은 순간이동 대신 침실 문(STAGE_RAW.house.doors)으로 걸어서 드나듦
 const PARTY_PLACES: Record<BotId, string> = { grok: "h_mid", tech: "h_tv", nyam: "h_island", meme: "h_fire", xer: "h_aqua" };
 
-/* ───────── 걷기 격자 (8px 칸) · A* 길찾기 · 시야 직선화 ───────── */
-const GC = 8;
-const GW = 144;
-const GH = 108;
-function inPoly(x: number, y: number, p: number[]): boolean {
-  let c = false;
-  const n = p.length / 2;
-  for (let i = 0, j = n - 1; i < n; j = i++) {
-    const xi = p[i * 2]; const yi = p[i * 2 + 1]; const xj = p[j * 2]; const yj = p[j * 2 + 1];
-    if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) c = !c;
-  }
-  return c;
-}
+/* ───────── 걷기 격자 (8px 칸) · A* 길찾기 · 시야 직선화 ─────────
+   순수 로직은 navCore.ts (테스트: scripts/test-office-nav.mjs).
+   벽은 뚫지 않고 문으로만 방을 오간다. */
+const GC = navCore.GC;
+const GW = navCore.GW;
+const GH = navCore.GH;
+const WALL_T = navCore.WALL_T;
+const inPoly = navCore.inPoly;
+const nearWall = navCore.nearWall;
+const freeAt = navCore.freeAt;
+const nearestCell = navCore.nearestCell;
+const cellPt = navCore.cellPt;
 const GRIDS: Partial<Record<StageId, Uint8Array>> = {};
-const WALL_T = 10;
-function segDist(x: number, y: number, ax: number, ay: number, bx: number, by: number): number {
-  const vx = bx - ax, vy = by - ay;
-  const L = vx * vx + vy * vy;
-  const t = L > 0 ? Math.max(0, Math.min(1, ((x - ax) * vx + (y - ay) * vy) / L)) : 0;
-  return Math.hypot(x - ax - vx * t, y - ay - vy * t);
-}
-function nearWall(walls: number[][] | undefined, x: number, y: number, rad: number): boolean {
-  if (!walls) return false;
-  for (const w of walls) for (let i = 0; i + 3 < w.length; i += 2) if (segDist(x, y, w[i], w[i + 1], w[i + 2], w[i + 3]) < rad) return true;
-  return false;
-}
-// 선분 a→b 가 벽을 가로지르는지 (앉기 미끄러짐 검사용)
 function crossesWall(s: StageId, a: Pt, b: Pt): boolean {
-  const w = STAGE_RAW[s].walls;
-  if (!w) return false;
-  const n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 2));
-  for (let i = 0; i <= n; i++) { const t = i / n; if (nearWall(w, a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, 3)) return true; }
-  return false;
+  return navCore.crossesWall(STAGE_RAW[s].walls, a, b);
 }
 function gridOf(s: StageId): Uint8Array {
   const have = GRIDS[s];
   if (have) return have;
-  const r = STAGE_RAW[s];
-  const g = new Uint8Array(GW * GH);
-  const offs = [[0, 0], [-6, 0], [6, 0], [0, -4], [0, 4]];
-  for (let cy = 0; cy < GH; cy++) {
-    for (let cx = 0; cx < GW; cx++) {
-      const x = cx * GC + GC / 2;
-      const y = cy * GC + GC / 2;
-      const inDoor = (r.doors ?? []).some((d: [string, number[]]) => inPoly(x, y, d[1]));
-      if (!inDoor && !r.walk.some((p: number[]) => inPoly(x, y, p))) continue;
-      const hit = (inDoor ? [[0, 0]] : offs).some((o: number[]) => r.block.some((p: number[]) => inPoly(x + o[0], y + o[1], p)) || false) || nearWall(r.walls, x, y, WALL_T / 2 + 2);
-      if (!hit) g[cy * GW + cx] = 1;
-    }
-  }
+  const g = navCore.createGrid(STAGE_RAW[s]);
   GRIDS[s] = g;
   return g;
 }
-function freeAt(g: Uint8Array, x: number, y: number): boolean {
-  const cx = Math.floor(x / GC);
-  const cy = Math.floor(y / GC);
-  return cx >= 0 && cy >= 0 && cx < GW && cy < GH && g[cy * GW + cx] === 1;
-}
-function nearestCell(g: Uint8Array, x: number, y: number): number {
-  const cx0 = Math.min(GW - 1, Math.max(0, Math.floor(x / GC)));
-  const cy0 = Math.min(GH - 1, Math.max(0, Math.floor(y / GC)));
-  if (g[cy0 * GW + cx0] === 1) return cy0 * GW + cx0;
-  for (let r = 1; r < 60; r++) {
-    let best = -1;
-    let bd = 1e9;
-    for (let dy = -r; dy <= r; dy++) {
-      for (let dx = -r; dx <= r; dx++) {
-        if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
-        const cx = cx0 + dx;
-        const cy = cy0 + dy;
-        if (cx < 0 || cy < 0 || cx >= GW || cy >= GH || g[cy * GW + cx] !== 1) continue;
-        const d = dx * dx + dy * dy;
-        if (d < bd) { bd = d; best = cy * GW + cx; }
-      }
-    }
-    if (best >= 0) return best;
-  }
-  return cy0 * GW + cx0;
-}
-function cellPt(c: number): Pt { return { x: (c % GW) * GC + GC / 2, y: Math.floor(c / GW) * GC + GC / 2 }; }
-function losFree(g: Uint8Array, a: Pt, b: Pt, walls?: number[][]): boolean {
-  const d = Math.hypot(b.x - a.x, b.y - a.y);
-  const n = Math.max(1, Math.ceil(d / 1.5));
-  for (let i = 0; i <= n; i++) {
-    const t = i / n;
-    const x = a.x + (b.x - a.x) * t, y = a.y + (b.y - a.y) * t;
-    if (!freeAt(g, x, y)) return false;
-    if (walls && nearWall(walls, x, y, 5)) return false;   // v49: 벽 끝 모서리 스치기 금지
-  }
-  return true;
-}
-function astar(g: Uint8Array, s: number, t: number): number[] {
-  if (s === t) return [s];
-  const N = GW * GH;
-  const gs = new Float32Array(N).fill(1e9);
-  const from = new Int32Array(N).fill(-1);
-  const closed = new Uint8Array(N);
-  const heap: number[] = [];
-  const fs: number[] = [];
-  const tx = t % GW;
-  const ty = Math.floor(t / GW);
-  const h = (c: number): number => { const dx = Math.abs((c % GW) - tx); const dy = Math.abs(Math.floor(c / GW) - ty); return dx + dy + (1.4142 - 2) * Math.min(dx, dy); };
-  const push = (c: number, f: number): void => {
-    heap.push(c); fs.push(f);
-    let i = heap.length - 1;
-    while (i > 0) { const p = (i - 1) >> 1; if (fs[p] <= fs[i]) break; [heap[p], heap[i]] = [heap[i], heap[p]]; [fs[p], fs[i]] = [fs[i], fs[p]]; i = p; }
-  };
-  const pop = (): number => {
-    const top = heap[0];
-    const lc = heap.pop() as number; const lf = fs.pop() as number;
-    if (heap.length > 0) {
-      heap[0] = lc; fs[0] = lf;
-      let i = 0;
-      for (;;) {
-        const l = i * 2 + 1; const r = l + 1; let m = i;
-        if (l < heap.length && fs[l] < fs[m]) m = l;
-        if (r < heap.length && fs[r] < fs[m]) m = r;
-        if (m === i) break;
-        [heap[m], heap[i]] = [heap[i], heap[m]]; [fs[m], fs[i]] = [fs[i], fs[m]]; i = m;
-      }
-    }
-    return top;
-  };
-  gs[s] = 0;
-  push(s, h(s));
-  const DIRS = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, 1.4142], [1, -1, 1.4142], [-1, 1, 1.4142], [-1, -1, 1.4142]];
-  while (heap.length > 0) {
-    const c = pop();
-    if (c === t) break;
-    if (closed[c]) continue;
-    closed[c] = 1;
-    const cx = c % GW;
-    const cy = Math.floor(c / GW);
-    for (const d of DIRS) {
-      const nx = cx + d[0];
-      const ny = cy + d[1];
-      if (nx < 0 || ny < 0 || nx >= GW || ny >= GH) continue;
-      const n = ny * GW + nx;
-      if (g[n] !== 1 || closed[n]) continue;
-      if (d[0] !== 0 && d[1] !== 0 && (g[cy * GW + nx] !== 1 || g[ny * GW + cx] !== 1)) continue;
-      const ng = gs[c] + d[2];
-      if (ng < gs[n]) { gs[n] = ng; from[n] = c; push(n, ng + h(n)); }
-    }
-  }
-  if (from[t] < 0) return [];
-  const out: number[] = [];
-  let c = t;
-  while (c !== s && c >= 0) { out.push(c); c = from[c]; }
-  out.push(s);
-  return out.reverse();
-}
-// 출발점 → 도착점 경로 (꺾이는 점들, 마지막 = 도착점)
 function findPath(s: StageId, a: Pt, b: Pt): Pt[] {
-  const g = gridOf(s);
-  const sc = nearestCell(g, a.x, a.y);
-  const tc = nearestCell(g, b.x, b.y);
-  const W = STAGE_RAW[s].walls;
-  let cells = astar(g, sc, tc);
-  let reach = true;
-  if (cells.length === 0) {
-    // v49: 닿을 수 없는 곳 → 같은 구역에서 목표에 가장 가까운 칸까지만 (벽을 뚫는 직선 금지)
-    const lab = navComps(s);
-    const L = lab[sc];
-    let best = sc, bd = 1e18;
-    for (let c = 0; c < GW * GH; c++) { if (lab[c] !== L) continue; const q = cellPt(c); const d = (q.x - b.x) ** 2 + (q.y - b.y) ** 2; if (d < bd) { bd = d; best = c; } }
-    cells = astar(g, sc, best);
-    reach = false;
-    if (cells.length === 0) return [];
-  }
-  const pts = cells.map(cellPt);
-  pts[0] = freeAt(g, a.x, a.y) ? { x: a.x, y: a.y } : pts[0];
-  const out: Pt[] = [];
-  let i = 0;
-  let cur = pts[0];
-  if (cur.x !== a.x || cur.y !== a.y) out.push(cur);
-  while (i < pts.length - 1) {
-    let j = pts.length - 1;
-    while (j > i + 1 && !losFree(g, cur, pts[j], W)) j--;
-    out.push(pts[j]);
-    cur = pts[j];
-    i = j;
-  }
-  const last = out.length > 0 ? out[out.length - 1] : cur;
-  // 마지막 한 걸음: 시야가 트였거나(가구 앞 18px 이내) 같은 칸일 때만 정확한 목표점까지
-  const dl = Math.hypot(last.x - b.x, last.y - b.y);
-  if (reach && dl > 0.5 && (losFree(g, last, b, W) || (dl < 18 && !crossesWall(s, last, b)))) out.push({ x: b.x, y: b.y });
-  return out;
+  return navCore.findPath(STAGE_RAW[s], gridOf(s), a, b);
 }
 
 /* ───────── v49 길찾기 디버그 (?nav=1) ───────── */
 const NAV_DBG = typeof location !== "undefined" && /[?&]nav=1\b/.test(location.search);
+const OBJ_DBG = typeof location !== "undefined" && /[?&]objects=1\b/.test(location.search);
+/* CEO 방 에셋 분리 시범 (?assets=1): 빈 방 패치 + 책상/소파 back/front. 기본값은 기존 배경 그림 */
+const ASSET_DBG = typeof location !== "undefined" && /[?&]assets=1\b/.test(location.search);
 const COMPS: Partial<Record<StageId, Int32Array>> = {};
 function navComps(s: StageId): Int32Array {
   const have = COMPS[s];
   if (have) return have;
-  const g = gridOf(s);
-  const lab = new Int32Array(GW * GH).fill(-1);
-  let n = 0;
-  for (let c0 = 0; c0 < GW * GH; c0++) {
-    if (g[c0] !== 1 || lab[c0] >= 0) continue;
-    const q = [c0]; lab[c0] = n;
-    while (q.length) {
-      const c = q.pop() as number; const cx = c % GW; const cy = Math.floor(c / GW);
-      for (const d of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-        const nx = cx + d[0], ny = cy + d[1];
-        if (nx < 0 || ny < 0 || nx >= GW || ny >= GH) continue;
-        const m = ny * GW + nx;
-        if (g[m] === 1 && lab[m] < 0) { lab[m] = n; q.push(m); }
-      }
-    }
-    n++;
-  }
+  const lab = navCore.components(gridOf(s), STAGE_RAW[s]);
   COMPS[s] = lab;
   return lab;
 }
@@ -2902,6 +2707,15 @@ function World(props: { setLog: (f: (l: WLog[]) => WLog[]) => void }) {
               for (let j = 0; j < o.p.length; j += 2) pts.push(`${(o.p[j] / 11.52).toFixed(2)}% ${(o.p[j + 1] / 8.64).toFixed(2)}%`);
               return <div key={`oc-${i}`} style={{ position: "absolute", inset: 0, zIndex: 1000 + o.y, backgroundImage: `url(${bg})`, backgroundSize: "100% 100%", clipPath: `polygon(${pts.join(",")})`, WebkitClipPath: `polygon(${pts.join(",")})`, pointerEvents: "none" }} />;
             })}
+            {ASSET_DBG && view === "office" ? (
+              <>
+                <img src={I_CEO_EMPTY} alt="" draggable={false} data-ceo-asset="empty" style={{ position: "absolute", left: `${20 / 11.52}%`, top: `${70 / 8.64}%`, width: `${290 / 11.52}%`, height: `${315 / 8.64}%`, zIndex: 2, pointerEvents: "none" }} />
+                <img src={I_CEO_DESK} alt="" draggable={false} data-ceo-asset="desk-back" style={{ position: "absolute", left: `${150 / 11.52}%`, top: `${215 / 8.64}%`, width: `${135 / 11.52}%`, height: `${96 / 8.64}%`, zIndex: 1000 + 215, clipPath: "inset(0 0 30% 0)", pointerEvents: "none" }} />
+                <img src={I_CEO_SOFA} alt="" draggable={false} data-ceo-asset="sofa-back" style={{ position: "absolute", left: `${63 / 11.52}%`, top: `${218 / 8.64}%`, width: `${80 / 11.52}%`, height: `${94 / 8.64}%`, zIndex: 1000 + 218, clipPath: "inset(0 0 32% 0)", pointerEvents: "none" }} />
+                <img src={I_CEO_DESK} alt="" draggable={false} data-ceo-asset="desk-front" style={{ position: "absolute", left: `${150 / 11.52}%`, top: `${215 / 8.64}%`, width: `${135 / 11.52}%`, height: `${96 / 8.64}%`, zIndex: 1000 + 302, clipPath: "inset(70% 0 0 0)", pointerEvents: "none" }} />
+                <img src={I_CEO_SOFA} alt="" draggable={false} data-ceo-asset="sofa-front" style={{ position: "absolute", left: `${63 / 11.52}%`, top: `${218 / 8.64}%`, width: `${80 / 11.52}%`, height: `${94 / 8.64}%`, zIndex: 1000 + 310, clipPath: "inset(68% 0 0 0)", pointerEvents: "none" }} />
+              </>
+            ) : null}
             {view === "office" ? FURN.map((f: (string | number)[], i: number) => {
               const w = f[5] as number;
               const h = f[6] as number;
@@ -2932,6 +2746,29 @@ function World(props: { setLog: (f: (l: WLog[]) => WLog[]) => void }) {
               </>
             ) : null}
             {NAV_DBG ? <canvas ref={navCv} width={1152} height={864} style={{ position: "absolute", inset: 0, width: "100%", height: "100%", zIndex: 5000, pointerEvents: "none" }} /> : null}
+            {OBJ_DBG && view === "office" ? (
+              <svg viewBox="0 0 1152 864" preserveAspectRatio="none" style={{ position: "absolute", inset: 0, width: "100%", height: "100%", zIndex: 5100, pointerEvents: "none" }}>
+                {OFFICE_WALLS.map((w) => (
+                  <polyline key={w.id} points={w.polyline.reduce<string[]>((acc, v, i) => (i % 2 ? [...acc.slice(0, -1), `${acc[acc.length - 1]},${v}`] : [...acc, `${v}`]), []).join(" ")} fill="none" stroke="rgba(255,60,40,.95)" strokeWidth={5} strokeLinecap="round" />
+                ))}
+                {OFFICE_DOORS.map((d) => (
+                  <g key={d.id}>
+                    <polygon points={d.polygon.reduce<string[]>((acc, v, i) => (i % 2 ? [...acc.slice(0, -1), `${acc[acc.length - 1]},${v}`] : [...acc, `${v}`]), []).join(" ")} fill="rgba(40,110,255,.35)" stroke="rgba(30,90,255,1)" strokeWidth={2} />
+                    <text x={d.center[0] + 6} y={d.center[1] - 6} fontSize={13} fontWeight={700} fill="#1440c8">🚪{d.name}</text>
+                  </g>
+                ))}
+                {OFFICE_OBJECTS.map((o) => (
+                  <g key={o.id}>
+                    <rect x={o.bounds[0]} y={o.bounds[1]} width={o.bounds[2]} height={o.bounds[3]} fill="rgba(255,200,0,.10)" stroke="rgba(220,150,0,.9)" strokeWidth={1.5} />
+                    <line x1={o.bounds[0]} y1={o.depthY} x2={o.bounds[0] + o.bounds[2]} y2={o.depthY} stroke="rgba(0,160,90,.95)" strokeWidth={2} strokeDasharray="6 4" />
+                    <text x={o.bounds[0] + 2} y={o.bounds[1] + 13} fontSize={12} fontWeight={700} fill="#7a4d00">{o.id}</text>
+                    {o.actions.map((a, ai) => (
+                      <circle key={ai} cx={a.at[0]} cy={a.at[1]} r={5} fill="rgba(255,0,180,.9)" stroke="#fff" strokeWidth={1.5} />
+                    ))}
+                  </g>
+                ))}
+              </svg>
+            ) : null}
             <div style={{ position: "absolute", inset: 0, zIndex: 2990, pointerEvents: "none", background: tint.c, opacity: tint.o, transition: "opacity 1.5s ease, background 1.5s ease" }} />
             {showEv && evUi ? (evUi.party ? <HouseParty paused={paused} reduced={reduced} /> : <EventFx fx={evUi.fx} stage={evUi.stage} />) : null}
           </div>
@@ -3791,6 +3628,9 @@ const CREW_CSS = `
 @keyframes dtDs{0%,100%{opacity:.7;transform:scaleX(.97)}50%{opacity:1;transform:scaleX(1.02)}}
 @media (prefers-reduced-motion: reduce){.cx *,.cx{animation:none!important;transition-duration:.01s!important;transition-delay:0s!important}}
 `;
+/* 테스트용 내보내기 (scripts/test-office-nav.mjs) — 화면 동작에는 영향 없음 */
+export const __NAV_TEST = { STAGE_RAW, PLACES, gridOf, findPath, navComps, crossesWall, navFix, NAV_FIXED };
+
 export default function App() {
   const [log, setLog] = useState<WLog[]>([]);
   const [crew, setCrew] = useState<string>("sel");
