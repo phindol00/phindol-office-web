@@ -1,4 +1,5 @@
-// PHINDOL OFFICE v47 · SceneTransition — 공간 사이 "카메라 이동" 전환 공통 모듈 (좌/우 패닝, 1초)
+// PHINDOL OFFICE v47+UIUX · SceneTransition — 공간 사이 "카메라 이동" 전환 공통 모듈 (좌/우 패닝, 1초)
+//  + 유니크 레이어: 아이소메트릭 바닥 타일 패럴랙스 · Liquid Glass 굴절 밴드 · PHINDOL 볼 음표(파랑/노랑) 트레일 · 목적지 유리 필
 //  - SPACE_ORDER: SPACE 메뉴 탭 순서 = 공간 지도의 가로 배치. 오른쪽 탭으로 가면 카메라가 오른쪽(장면은 왼쪽)으로, 왼쪽 탭이면 반대.
 //  - SPACE_MAP: 각 공간의 위치(x = 탭 순서, y = 층). 나중에 위/아래 경로를 다시 쓰고 싶으면 y 로 구분하면 됨.
 //  - routeOf(from, to): 전환 정보(방향) 반환. 같은 공간이면 null.
@@ -13,6 +14,13 @@ export const SPACE_MAP: Record<SpaceId, { x: number; y: number }> = {
   roof: { x: 1, y: 0 },
   sc: { x: 2, y: 0 },
   house: { x: 3, y: 0 },
+};
+// 목적지 필 표시용 이름/액센트 (음표 마크 색과 맞춤)
+export const SPACE_LABEL: Record<SpaceId, { name: string; accent: string }> = {
+  office: { name: "사무실", accent: "#5b8def" },
+  roof: { name: "루프탑", accent: "#f2b705" },
+  sc: { name: "슈퍼차저", accent: "#2f9a63" },
+  house: { name: "핀돌 하우스", accent: "#7b62d6" },
 };
 
 // 카메라 방향: dir = +1 → 카메라가 오른쪽으로(장면은 왼쪽으로 빠짐), -1 → 왼쪽
@@ -109,7 +117,7 @@ export function runSceneTransition(route: Route, host: TxHost): { cancel: () => 
 
   // ── 접근성: 동작 줄이기 → 짧고 부드러운 버전 (크림 베일 + 6px 이동)
   if (host.reduced) {
-    const veil = mk("div", "position:absolute;inset:0;z-index:3250;pointer-events:none;background:#f4eee4;opacity:0;", box);
+    const veil = mk("div", "position:absolute;inset:0;z-index:3250;pointer-events:none;background:#f5f5f7;opacity:0;", box);
     made.push(veil);
     anims.push(veil.animate([{ opacity: 0 }, { opacity: 1, offset: 0.45 }, { opacity: 1, offset: 0.55 }, { opacity: 0 }], { duration: RED_MS, easing: "ease-in-out", fill: "both" }));
     anims.push(cam.animate([{ transform: "none" }, { transform: `translate3d(${s * 6}px,0,0)`, offset: 0.5 }, { transform: `translate3d(${-s * 6}px,0,0)`, offset: 0.5001 }, { transform: "none" }], { duration: RED_MS, easing: "ease-in-out" }));
@@ -242,6 +250,81 @@ export function runSceneTransition(route: Route, host: TxHost): { cancel: () => 
   beam(280, 150, 3.5, 0.55);
   beam(505, 165, 9, 0.8);
   beam(555, 190, 4, 0.5);
+
+  // ── 유니크 레이어 1: 아이소메트릭 바닥 타일 — 카메라 이동 방향과 반대로 흐르는 다이아몬드 그리드(디오라마 바닥감)
+  const tile = Math.max(34, Math.round(W / 16));
+  const floor = mk("div", `position:absolute;left:-25%;width:150%;bottom:-4%;height:34%;z-index:3242;pointer-events:none;opacity:0;
+    transform-origin:50% 100%;
+    background:
+      repeating-linear-gradient(30deg, rgba(255,255,255,.55) 0 1.5px, rgba(255,255,255,0) 1.5px ${tile}px),
+      repeating-linear-gradient(-30deg, rgba(120,140,180,.28) 0 1.5px, rgba(120,140,180,0) 1.5px ${tile}px),
+      linear-gradient(180deg, rgba(245,245,247,0) 0%, rgba(245,245,247,.38) 55%, rgba(233,236,242,.55) 100%);
+    -webkit-mask-image:linear-gradient(180deg, transparent 0%, #000 38%, #000 100%);
+    mask-image:linear-gradient(180deg, transparent 0%, #000 38%, #000 100%);`, box);
+  made.push(floor);
+  anims.push(floor.animate([
+    { opacity: 0, transform: `translate3d(${s * 4}%,6%,0) scaleY(.92)`, easing: ease.soft },
+    { opacity: 1, transform: `translate3d(${s * -2}%,0,0) scaleY(1)`, offset: 0.42, easing: ease.io },
+    { opacity: 0.9, transform: `translate3d(${s * -7}%,0,0) scaleY(1)`, offset: 0.72, easing: ease.outQ },
+    { opacity: 0, transform: `translate3d(${s * -9}%,3%,0) scaleY(.96)` },
+  ], { duration: TX_MS, fill: "both" }));
+
+  // ── 유니크 레이어 2: Liquid Glass 굴절 밴드 — 벽보다 살짝 늦게 따라오며 장면을 유리처럼 굴절/블러
+  const bandW = W > 700 ? 13 : 19;
+  const band = mk("div", `position:absolute;top:-6%;height:112%;left:0;width:${bandW}%;z-index:3243;pointer-events:none;will-change:transform;
+    background:linear-gradient(90deg, rgba(255,255,255,0) 0%, rgba(255,255,255,.34) 30%, rgba(210,226,255,.20) 52%, rgba(255,240,200,.26) 72%, rgba(255,255,255,0) 100%);
+    border-left:1px solid rgba(255,255,255,.65);border-right:1px solid rgba(255,255,255,.45);
+    box-shadow:0 0 42px rgba(160,190,240,.30), inset 0 0 28px rgba(255,255,255,.35);
+    backdrop-filter:blur(7px) saturate(1.7);-webkit-backdrop-filter:blur(7px) saturate(1.7);`, box);
+  made.push(band);
+  const bFrom = s > 0 ? -bandW - 6 : 106, bTo = s > 0 ? 106 : -bandW - 6, bk = 100 / bandW;
+  anims.push(band.animate([
+    { transform: `translate3d(${bFrom * bk}%,0,0) skewX(${-s * 5}deg)`, easing: ease.io },
+    { transform: `translate3d(${((bFrom + bTo) / 2) * bk}%,0,0) skewX(${-s * 2}deg)`, offset: 0.55, easing: ease.outQ },
+    { transform: `translate3d(${bTo * bk}%,0,0) skewX(0deg)` },
+  ], { duration: 640, delay: 210, fill: "both" }));
+
+  // ── 유니크 레이어 3: PHINDOL 볼 음표 트레일 — 파랑/노랑 음표가 이동 방향으로 흩날리며 목적지를 예고
+  const noteGlyphs = ["♪", "♫", "♪", "♩", "♫", "♪"];
+  const noteCols = ["#5b8def", "#f2b705"];
+  const nCount = Math.min(9, 5 + route.hops * 2);
+  for (let i = 0; i < nCount; i++) {
+    const yPct = 16 + ((i * 53) % 62);
+    const size = 15 + ((i * 7) % 14);
+    const note = mk("div", `position:absolute;left:0;top:${yPct}%;z-index:3244;pointer-events:none;opacity:0;
+      font-size:${size}px;font-weight:800;line-height:1;color:${noteCols[i % 2]};
+      text-shadow:0 1px 0 rgba(255,255,255,.9),0 4px 14px rgba(90,120,200,.35);will-change:transform,opacity;`, box);
+    note.textContent = noteGlyphs[i % noteGlyphs.length];
+    made.push(note);
+    const drift = 58 + ((i * 11) % 30); // 상자 폭 % 이동량
+    const x0 = ((s > 0 ? 6 + (i % 3) * 5 : 88 - (i % 3) * 5) / 100) * W;
+    const driftPx = (drift / 100) * W;
+    anims.push(note.animate([
+      { opacity: 0, transform: `translate3d(${x0}px,0,0) rotate(0deg) scale(.7)`, easing: ease.soft },
+      { opacity: 0.95, transform: `translate3d(${x0 + s * driftPx * 0.45}px,${-14 - (i % 4) * 7}px,0) rotate(${s * 14}deg) scale(1.05)`, offset: 0.45, easing: ease.io },
+      { opacity: 0, transform: `translate3d(${x0 + s * driftPx}px,${-30 - (i % 4) * 9}px,0) rotate(${s * 26}deg) scale(.9)` },
+    ], { duration: 620, delay: 150 + i * 52, fill: "both" }));
+  }
+
+  // ── 유니크 레이어 4: 목적지 유리 필 — 교체 순간 상단에서 살짝 내려와 도착 공간을 알려주고 사라짐
+  const lab = SPACE_LABEL[route.to];
+  const pill = mk("div", `position:absolute;left:50%;top:14px;z-index:3246;pointer-events:none;opacity:0;
+    display:flex;align-items:center;gap:7px;padding:7px 14px;border-radius:999px;white-space:nowrap;
+    background:rgba(255,255,255,.66);border:1px solid rgba(255,255,255,.9);
+    box-shadow:0 0 0 .5px rgba(0,0,0,.05),0 10px 28px rgba(0,0,0,.12);
+    backdrop-filter:blur(16px) saturate(1.6);-webkit-backdrop-filter:blur(16px) saturate(1.6);
+    font-size:13px;font-weight:800;letter-spacing:-.01em;color:#1d1d1f;will-change:transform,opacity;`, box);
+  const dot = mk("span", `width:8px;height:8px;border-radius:50%;background:${lab.accent};box-shadow:0 0 8px ${lab.accent};flex:none;`, pill);
+  void dot;
+  const pillTx = mk("span", "", pill);
+  pillTx.textContent = `${route.dir > 0 ? "→" : "←"} ${lab.name}`;
+  made.push(pill);
+  anims.push(pill.animate([
+    { opacity: 0, transform: `translate3d(calc(-50% + ${s * -26}px),-10px,0) scale(.92)`, easing: ease.outQ },
+    { opacity: 1, transform: "translate3d(-50%,0,0) scale(1)", offset: 0.32, easing: ease.soft },
+    { opacity: 1, transform: "translate3d(-50%,0,0) scale(1)", offset: 0.78, easing: ease.io },
+    { opacity: 0, transform: `translate3d(calc(-50% + ${s * 18}px),-6px,0) scale(.96)` },
+  ], { duration: 560, delay: SWAP_MS - 60, fill: "both" }));
 
   // 도착 후 은은한 안착 광(번쩍임 X)
   const settle = mk("div", "position:absolute;inset:0;z-index:3245;pointer-events:none;opacity:0;background:radial-gradient(120% 80% at 50% 55%, rgba(255,232,170,.0) 40%, rgba(240,200,110,.22) 100%);", box);

@@ -1785,6 +1785,14 @@ const HUD_CSS = `
 .hud-sub{display:block;font-size:10px;font-weight:800;letter-spacing:.07em;line-height:1.35;color:#7b62d6;text-transform:uppercase;white-space:normal}
 .hud-sub.ceo{color:#a8741a}
 .hud-emp small.hud-sub{white-space:normal;overflow:visible}
+/* UI/UX Pro Max 패스: Apple 미니멀 화이트톤 · Liquid Glass는 떠 있는 바/오버레이만 · 골드 액센트와 캐릭터는 유지 */
+.hud{--line:#e8e8ed;--line2:#d2d2d7;--muted:#86868b;--text:#1d1d1f;--glass:rgba(255,255,255,.68);background:linear-gradient(180deg,#fbfbfd 0%,#f5f5f7 100%)}
+.hud-gl{backdrop-filter:blur(22px) saturate(1.6);-webkit-backdrop-filter:blur(22px) saturate(1.6);border:1px solid rgba(255,255,255,.85);box-shadow:0 0 0 .5px rgba(0,0,0,.05),0 12px 36px rgba(0,0,0,.10)}
+.hud-nav{border-radius:24px}.hud-dock{border-radius:26px}.hud-card{border-radius:22px;background:rgba(255,255,255,.92);box-shadow:0 1px 2px rgba(0,0,0,.03),0 12px 32px rgba(0,0,0,.06)}
+.hud-box{border-radius:22px;background:#f5f5f7;box-shadow:0 24px 60px rgba(0,0,0,.12)}
+.hud-tabs,.hud-sm,.hud-grp{background:rgba(0,0,0,.05)}
+.hud button:focus-visible,.hud a:focus-visible{outline:2px solid #5b8def;outline-offset:2px}
+@media (min-width:1100px){.hud-box{border-radius:28px}}
 `;
 const W_DOW = ["일", "월", "화", "수", "목", "금", "토"];
 function pad2(n: number): string { return n < 10 ? `0${n}` : String(n); }
