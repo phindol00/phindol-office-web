@@ -117,6 +117,35 @@ function zoneCrossBlocked(r: NavRaw, a: NavPt, b: NavPt): boolean {
   return !inDoorAt(r, a.x, a.y) && !inDoorAt(r, b.x, b.y);
 }
 
+/** 발 위치가 실제로 막힌 곳인지: 가구(block) 안, 걷기 영역 밖, 벽 7px 이내.
+ *  문 폴리곤 안에서는 걷기 영역·벽 검사를 완화하되 가구 안은 여전히 막힌다
+ *  (문 폴리곤이 가구와 겹치는 데이터에서도 가구 모서리를 자르지 않기 위함). */
+export function bodyBlocked(r: NavRaw, x: number, y: number): boolean {
+  if (r.block.some((p) => inPoly(x, y, p))) return true;
+  if (inDoorAt(r, x, y)) return false;
+  if (!r.walk.some((p) => inPoly(x, y, p))) return true;
+  if (nearWall(r.walls, x, y, 7)) return true;
+  return false;
+}
+
+/** 경로점 쪽으로 최대 maxStep만큼 한 걸음. 막히면 축 슬라이딩을 시도하고,
+ *  그래도 막히면 제자리에서 blocked를 돌려준다 (호출 쪽이 재계획/경로점 스킵).
+ *  배속·프레임 스킵과 무관하게 호출 쪽이 2px 서브스텝으로 쪼개 부르면
+ *  벽·가구 모서리를 건너뛰는 일이 없다. */
+export function stepToward(r: NavRaw, pos: NavPt, target: NavPt, maxStep: number): { x: number; y: number; blocked: boolean; reached: boolean } {
+  const dx = target.x - pos.x, dy = target.y - pos.y;
+  const d = Math.hypot(dx, dy);
+  if (d <= 0.01) return { x: target.x, y: target.y, blocked: false, reached: true };
+  const step = Math.min(maxStep, d);
+  const cand = { x: pos.x + (dx / d) * step, y: pos.y + (dy / d) * step };
+  if (!bodyBlocked(r, cand.x, cand.y)) return { ...cand, blocked: false, reached: step >= d };
+  const slideX = { x: cand.x, y: pos.y };
+  if (Math.abs(slideX.x - pos.x) > 0.01 && !bodyBlocked(r, slideX.x, slideX.y)) return { ...slideX, blocked: false, reached: false };
+  const slideY = { x: pos.x, y: cand.y };
+  if (Math.abs(slideY.y - pos.y) > 0.01 && !bodyBlocked(r, slideY.x, slideY.y)) return { ...slideY, blocked: false, reached: false };
+  return { x: pos.x, y: pos.y, blocked: true, reached: false };
+}
+
 export function losFree(g: Uint8Array, a: NavPt, b: NavPt, walls?: number[][], raw?: NavRaw): boolean {
   const d = Math.hypot(b.x - a.x, b.y - a.y);
   const n = Math.max(1, Math.ceil(d / 1.5));
@@ -125,7 +154,8 @@ export function losFree(g: Uint8Array, a: NavPt, b: NavPt, walls?: number[][], r
     const t = i / n;
     const x = a.x + (b.x - a.x) * t, y = a.y + (b.y - a.y) * t;
     if (!freeAt(g, x, y)) return false;
-    if (walls && nearWall(walls, x, y, 5)) return false; // 벽 끝 모서리 스치기 금지
+    if (raw && bodyBlocked(raw, x, y)) return false; // 가구 모서리·벽·걷기 영역 밖 자르기 금지
+    if (walls && nearWall(walls, x, y, 5) && !(raw && inDoorAt(raw, x, y))) return false; // 벽 끝 모서리 스치기 금지
     if (raw && zoneCrossBlocked(raw, prev, { x, y })) return false; // 구역 경계는 문으로만
     prev = { x, y };
   }
@@ -246,8 +276,8 @@ export function findPath(r: NavRaw, g: Uint8Array, a: NavPt, b: NavPt): NavPt[] 
     i = j;
   }
   const last = out.length > 0 ? out[out.length - 1] : cur;
-  // 마지막 한 걸음: 시야가 트였거나(가구 앞 18px 이내) 같은 칸일 때만 정확한 목표점까지
+  // 마지막 한 걸음: 시야가 트였을 때만 정확한 목표점까지 (가구 모서리 자르기 금지)
   const dl = Math.hypot(last.x - b.x, last.y - b.y);
-  if (reach && dl > 0.5 && (losFree(g, last, b, W, r) || (dl < 18 && !crossesWall(W, last, b)))) out.push({ x: b.x, y: b.y });
+  if (reach && dl > 0.5 && losFree(g, last, b, W, r)) out.push({ x: b.x, y: b.y });
   return out;
 }

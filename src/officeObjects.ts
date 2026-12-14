@@ -117,7 +117,7 @@ export interface OfficeDoor {
 }
 
 export const OFFICE_DOORS: OfficeDoor[] = [
-  { id: "door_ceo", name: "01 CEO", polygon: [270, 210, 298, 210, 298, 258, 270, 258], center: [284, 234], connects: ["ceo", "atrium"] },
+  { id: "door_ceo", name: "01 CEO", polygon: [282, 210, 298, 210, 298, 258, 282, 258], center: [284, 234], connects: ["ceo", "atrium"] },
   { id: "door_tech", name: "02 TECH", polygon: [330, 212, 356, 212, 356, 258, 330, 258], center: [343, 235], connects: ["tech", "atrium"] },
   { id: "door_explore", name: "03", polygon: [252, 424, 292, 424, 292, 462, 252, 462], center: [272, 443], connects: ["explore", "atrium"] },
   { id: "door_creator", name: "04", polygon: [338, 424, 378, 424, 378, 462, 338, 462], center: [358, 443], connects: ["creator", "atrium"] },
@@ -155,7 +155,7 @@ export const OFFICE_OBJECTS: OfficeObject[] = [
     actions: [A("use", "srv_rack", [390, 244], "b", "reach", "점검·LED 상태")],
     asset: BG("랙 본체 분리 + LED 점멸 레이어") },
   { id: "tech_cabinet", name: "테크 앞 수납장", room: "tech", kind: "shelf", bounds: [368, 284, 62, 28], depthY: 312, blocksWalk: true,
-    actions: [A("look", "srv_desk", [498, 292], "b", "idle")],
+    actions: [A("look", "srv_desk", [498, 300], "b", "idle")],
     asset: BG("수납장+위 소품 분리") },
   // ── 아트리움 ──
   { id: "atrium_planter", name: "아트리움 화분 벤치", room: "atrium", kind: "plant", bounds: [270, 300, 92, 148], depthY: 448, blocksWalk: true,
@@ -173,10 +173,10 @@ export const OFFICE_OBJECTS: OfficeObject[] = [
     actions: [A("work", "x_desk", [453, 530], "b", "sit")],
     asset: BG("책상+모니터+의자 back/front, 화면 on/off") },
   { id: "creator_ringlight", name: "링라이트+삼각대", room: "creator", kind: "machine", bounds: [385, 415, 45, 95], depthY: 510, blocksWalk: true,
-    actions: [A("toggle", "file_mid", [392, 524], "r", "reach", "켜짐↔꺼짐")],
+    actions: [A("toggle", "file_mid", [404, 532], "r", "reach", "켜짐↔꺼짐")],
     asset: BG("링라이트 분리 + 발광 레이어") },
   { id: "creator_camera", name: "카메라 삼각대", room: "creator", kind: "machine", bounds: [492, 430, 53, 95], depthY: 526, blocksWalk: true,
-    actions: [A("use", "meme_cam", [490, 532], "b", "reach", "촬영 시작/종료")],
+    actions: [A("use", "meme_cam", [484, 532], "b", "reach", "촬영 시작/종료")],
     asset: BG("카메라+삼각대 분리, 녹화 LED 레이어") },
   { id: "creator_beanbag", name: "빈백", room: "creator", kind: "sofa", bounds: [492, 482, 53, 44], depthY: 526, blocksWalk: true,
     actions: [A("sit", "meme_bag", [478, 530], "f", "sit")],
@@ -212,10 +212,10 @@ export const OFFICE_OBJECTS: OfficeObject[] = [
     actions: [A("sit", "lounge_sofa", [470, 706], "r", "sit"), A("sit", "lounge_sofa2", [480, 746], "b", "sit")],
     asset: BG("소파 back/front, 빈/앉은 2장") },
   { id: "lounge_tv", name: "라운지 TV+선반", room: "lounge", kind: "screen", bounds: [372, 590, 234, 55], depthY: 645, blocksWalk: true,
-    actions: [A("toggle", "meet_tv", [530, 668], "b", "reach", "켜짐↔꺼짐"), A("look", "meme_s1", [470, 668], "b", "idle")],
+    actions: [A("toggle", "meet_tv", [520, 682], "b", "reach", "켜짐↔꺼짐"), A("look", "meme_s1", [465, 684], "b", "idle")],
     asset: BG("TV 화면 레이어 분리 (on/off·채널)") },
   { id: "lounge_table", name: "라운지 원형 테이블", room: "lounge", kind: "table", bounds: [495, 690, 62, 50], depthY: 740, blocksWalk: true,
-    actions: [A("pick", "meme_s2", [540, 668], "b", "hold", "컵·소품 집기 후보")],
+    actions: [A("pick", "meme_s2", [575, 684], "b", "hold", "컵·소품 집기 후보")],
     asset: BG("테이블 분리 + 위 소품 개별") },
   { id: "lounge_beanbag", name: "라운지 빈백", room: "lounge", kind: "sofa", bounds: [565, 706, 57, 60], depthY: 766, blocksWalk: true,
     actions: [A("sit", "meme_mid", [620, 782], "f", "sit")],

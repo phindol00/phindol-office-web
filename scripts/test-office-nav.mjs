@@ -32,7 +32,7 @@ const { createRequire } = await import("node:module");
 const { __NAV_TEST, OFFICE_WALLS, OFFICE_DOORS, OFFICE_OBJECTS, navCore } = createRequire(import.meta.url)(out);
 rmSync(entry); rmSync(out);
 
-const { STAGE_RAW, PLACES, gridOf, findPath, navComps, crossesWall, navFix, NAV_FIXED } = __NAV_TEST;
+const { STAGE_RAW, PLACES, gridOf, findPath, navComps, crossesWall, navFix, NAV_FIXED, bodyBlocked, stepToward } = __NAV_TEST;
 navFix(); // 앱 시작 시와 동일하게 자리 접근점 보정
 const raw = STAGE_RAW.office;
 const grid = gridOf("office");
@@ -137,6 +137,50 @@ const fromTo = (aId, bId) => {
   check("오브젝트 id 중복 없음", dup.length === 0, dup.join(","));
   check(`벽 ${OFFICE_WALLS.length}개 · 문 ${OFFICE_DOORS.length}개 등록`, OFFICE_WALLS.length === 14 && OFFICE_DOORS.length === 8);
   check("앱 벽 데이터 = 레지스트리", JSON.stringify(raw.walls) === JSON.stringify(walls));
+}
+
+// 5. 모든 자리 접근점/스팟 발 위치가 가구·벽·걷기 영역 밖에 있지 않다 (전 스테이지)
+{
+  const bad = [];
+  for (const s of Object.keys(PLACES)) {
+    for (const p of Object.values(PLACES[s])) {
+      if (bodyBlocked(STAGE_RAW[s], p.ax, p.ay)) bad.push(`${s}:${p.id}(${p.ax},${p.ay})`);
+      if (p.seat && crossesWall(s, { x: p.ax, y: p.ay }, { x: p.x, y: p.y })) bad.push(`${s}:${p.id} 앉기 미끄러짐이 벽 통과`);
+    }
+  }
+  check("전 스테이지 자리 접근점 막힘 없음 + 앉기 벽 통과 없음", bad.length === 0, bad.join(","));
+}
+
+// 6. 실제 이동 시뮬레이션: 사무실 전 자리 쌍을 2px 서브스텝(stepToward)으로 걸어
+//    발 위치가 한 번도 가구/벽/걷기 영역 밖에 들어가지 않고 목표에 닿는지
+{
+  const ids = Object.keys(PLACES.office);
+  let viol = 0, stuck = 0, total = 0;
+  const ex = [];
+  for (const a of ids) for (const b of ids) {
+    if (a === b) continue;
+    total++;
+    const A = PLACES.office[a], B = PLACES.office[b];
+    let pos = { x: A.ax, y: A.ay };
+    let path = findPath("office", pos, { x: B.ax, y: B.ay });
+    let steps = 0;
+    while (path.length > 0 && steps++ < 4000) {
+      const q = path[0];
+      const res = stepToward(raw, pos, q, 2);
+      if (res.blocked) {
+        if (Math.hypot(q.x - pos.x, q.y - pos.y) < 14) { path.shift(); continue; }
+        const re = findPath("office", pos, { x: B.ax, y: B.ay });
+        if (re.length > 0 && Math.hypot(re[0].x - q.x, re[0].y - q.y) > 4) { path = re; continue; }
+        path.shift(); continue;
+      }
+      pos = { x: res.x, y: res.y };
+      if (bodyBlocked(raw, pos.x, pos.y)) { viol++; if (ex.length < 8) ex.push(`${a}->${b} @${Math.round(pos.x)},${Math.round(pos.y)}`); break; }
+      if (res.reached) path.shift();
+    }
+    if (Math.hypot(pos.x - B.ax, pos.y - B.ay) > 20) { stuck++; if (ex.length < 8) ex.push(`${a}->${b} 종점 ${Math.round(pos.x)},${Math.round(pos.y)}`); }
+  }
+  check(`사무실 전 자리 쌍 ${total}개 이동 중 발 막힘 침범 없음`, viol === 0, ex.join(" · "));
+  check(`사무실 전 자리 쌍 ${total}개 목표 도달(20px 이내)`, stuck === 0, ex.join(" · "));
 }
 
 console.log(fail ? `\n${fail}개 실패` : "\n전부 통과");
